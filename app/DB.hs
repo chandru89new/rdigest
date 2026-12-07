@@ -274,11 +274,12 @@ insertFeeds pool urls = do
           )
     )
 
-markAsSeen :: Connection -> String -> IO Bool
-markAsSeen conn dateString = do
-    let q = fromString "UPDATE feed_items SET seen_status = 1 where updated = ?"
+markAsSeen :: Connection -> [String] -> IO Bool
+markAsSeen conn links = do
+    let q = fromString "UPDATE feed_items SET seen_status = 1 WHERE link = ?"
     _ <- setPragmas conn
-    execute' conn q (Only dateString)
+    withTransaction conn $
+        executeMany' conn q (map Only links)
     pure True -- if query fails, the function will throw. caught
 
 -- MIGRATION LOGIC

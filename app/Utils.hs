@@ -97,6 +97,9 @@ query_' conn = failWith DatabaseError . query_ conn
 execute' :: (ToRow a) => Connection -> Query -> a -> IO ()
 execute' conn q = failWith DatabaseError . execute conn q
 
+executeMany' :: (ToRow a) => Connection -> Query -> [a] -> IO ()
+executeMany' conn q = failWith DatabaseError . executeMany conn q
+
 execute_' :: Connection -> Query -> IO ()
 execute_' conn = failWith DatabaseError . execute_ conn
 
@@ -261,3 +264,18 @@ generatelOpmlFile urls =
   prologue = Prologue [] Nothing []
   root = Element "opml" (Map.singleton "version" "2.0") [NodeElement $ Element "body" Map.empty items]
   items = Prelude.map (\(url', title') -> NodeElement $ Element "outline" (Map.fromList [("xmlUrl", fromString url'), ("title", fromString (fromMaybe "" title')), ("text", fromString (fromMaybe "" title'))]) []) urls
+
+
+now :: IO String
+now = do
+    t <- getZonedTime
+    pure $ (formatTime defaultTimeLocale "%I:%M:%S %p" t)
+
+showAppError :: AppError -> IO ()
+showAppError (FetchError msg) = putStrLn $ "Error fetching URL: " ++ msg
+showAppError (DatabaseError msg) = putStrLn $ "Database error: " ++ msg
+showAppError (FeedParseError msg) = putStrLn $ "Error parsing feed: " ++ msg
+showAppError (ArgError msg) = putStrLn $ "Argument error: " ++ msg
+showAppError (DigestError msg) = putStrLn $ "Digest error: " ++ msg
+showAppError (NotifyError msg) = putStrLn $ "Notification error: " ++ msg
+showAppError (GeneralError msg) = putStrLn $ "Error: " ++ msg

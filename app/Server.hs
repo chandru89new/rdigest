@@ -173,14 +173,14 @@ startServer port = do
                     Just v' -> json $ toJSON v'
                 )
                 $ withResource connPool (flip getDigestForDate date)
-            (Digests, MarkAsSeen) -> do
-              date <- if (isJust reqData) then parseRequest reqData else pure Nothing :: ActionM (Maybe String)
+            (Links, MarkAsSeen) -> do
+              date <- if (isJust reqData) then parseRequest reqData else pure Nothing :: ActionM (Maybe [String])
               case date of
                 Nothing -> errWithStatus status400 (ArgError "Need a digest date.")
                 Just d -> runApiFn
                   (errWithStatus status400)
                   ( \v -> case v of
-                      False -> errWithStatus status404 (DatabaseError "No digest found.")
+                      False -> errWithStatus status404 (DatabaseError "Could not mark some/few links as seen.")
                       True -> status status204
                   )
                   $ withResource connPool (\conn -> markAsSeen conn d)

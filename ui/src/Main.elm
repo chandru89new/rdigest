@@ -274,17 +274,17 @@ update msg model =
                 ( "importFeeds", contents ) ->
                     ( model, addFeedsFromOpml model contents )
 
-                ( "markAsSeen", dateString ) ->
+                ( "markAsSeen", strListOfLinkURLs ) ->
                     let
                         decodeResult =
-                            Decode.decodeValue Decode.string dateString
+                            Decode.decodeValue Decode.string strListOfLinkURLs
                     in
                     case decodeResult of
                         Err e ->
                             ( model, showAlert ("Could not decode the date:" ++ errorToString e) )
 
                         Ok ds ->
-                            ( model, markAsSeen model ds )
+                            ( model, markAsSeen model (String.split "," ds) )
 
                 _ ->
                     ( model, Cmd.none )
@@ -534,11 +534,25 @@ viewLatestDigest model searchTerm r =
                             )
                             digest.links
                         )
+
+                linkURLs =
+                    List.filterMap
+                        (\linkItem ->
+                            if linkItem.seen then
+                                Nothing
+
+                            else
+                                Just linkItem.link
+                        )
+                        digestFiltered.links
+
+                linkURLsAsString =
+                    String.join "," linkURLs
             in
             div [ class "flex flex-col gap-y-4" ]
                 [ div [ class "flex flex-col gap-y-2.5" ] [ viewDigest model digestFiltered ]
                 , div [ class "flex items-center justify-center" ]
-                    [ button [ class "cursor-pointer", onClick (ShowConfirm "Mark all links in this digest as seen?" (encodeKeyValue "markAsSeen" (dateToString digestFiltered.date) Nothing)) ] [ text "Mark as seen" ]
+                    [ button [ class "cursor-pointer", onClick (ShowConfirm "Mark all links in this digest as seen?" (encodeKeyValue "markAsSeen" linkURLsAsString Nothing)) ] [ text "Mark as seen" ]
                     ]
                 ]
 
@@ -1198,11 +1212,11 @@ digestDecoder =
 -- API CALLS
 
 
-markAsSeen : Model -> String -> Cmd Msg
-markAsSeen model dateString =
+markAsSeen : Model -> List String -> Cmd Msg
+markAsSeen model listOfURLs =
     Http.post
         { url = model.apiEndpoint
-        , body = Http.jsonBody (makePostBody "digests" "seen" (Just <| Encode.string dateString))
+        , body = Http.jsonBody (makePostBody "links" "seen" (Just <| Encode.list Encode.string listOfURLs))
         , expect = Http.expectWhatever (Result.mapError httpErrorToString >> GotMarkAsSeenResponse)
         }
 
