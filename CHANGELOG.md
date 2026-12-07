@@ -1,5 +1,9 @@
 # rdigest - Changelog
 
+## v0.7.0
+
+- Make markAsSeen take a list of links instead of the digest date to avoid marking newly-added links (not yet seen/read on the UI) as seen.
+
 ## v0.6.3
 
 - Force evaluation of WHNF in TagSoup to reduce memory usage

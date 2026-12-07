@@ -228,14 +228,6 @@ instance ToJSON DigestLink where
 instance ToJSON Digest where
   toJSON Digest{..} = object ["date" .= digestDate, "links" .= map toJSON digestLinks]
 
-showAppError :: AppError -> IO ()
-showAppError (FetchError msg) = putStrLn $ "Error fetching URL: " ++ msg
-showAppError (DatabaseError msg) = putStrLn $ "Database error: " ++ msg
-showAppError (FeedParseError msg) = putStrLn $ "Error parsing feed: " ++ msg
-showAppError (ArgError msg) = putStrLn $ "Argument error: " ++ msg
-showAppError (DigestError msg) = putStrLn $ "Digest error: " ++ msg
-showAppError (NotifyError msg) = putStrLn $ "Notification error: " ++ msg
-showAppError (GeneralError msg) = putStrLn $ "Error: " ++ msg
 
 defaultPageLimit :: Int
 defaultPageLimit = 10
