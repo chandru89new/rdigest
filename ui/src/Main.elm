@@ -274,17 +274,17 @@ update msg model =
                 ( "importFeeds", contents ) ->
                     ( model, addFeedsFromOpml model contents )
 
-                ( "markAsSeen", strListOfLinkURLs ) ->
+                ( "markAsSeen", listOfURLs ) ->
                     let
                         decodeResult =
-                            Decode.decodeValue Decode.string strListOfLinkURLs
+                            Decode.decodeValue (Decode.list Decode.string) listOfURLs
                     in
                     case decodeResult of
                         Err e ->
                             ( model, showAlert ("Could not decode the date:" ++ errorToString e) )
 
                         Ok ds ->
-                            ( model, markAsSeen model (String.split "," ds) )
+                            ( model, markAsSeen model ds )
 
                 _ ->
                     ( model, Cmd.none )
@@ -320,7 +320,7 @@ update msg model =
                     ( model
                     , showConfirm
                         ( "Ok. Are you sure you want to import the feeds?"
-                        , encodeKeyValue "importFeeds" contents Nothing
+                        , encodeKeyValue "importFeeds" (Encode.string contents) Nothing
                         )
                     )
 
@@ -545,14 +545,11 @@ viewLatestDigest model searchTerm r =
                                 Just linkItem.link
                         )
                         digestFiltered.links
-
-                linkURLsAsString =
-                    String.join "," linkURLs
             in
             div [ class "flex flex-col gap-y-4" ]
                 [ div [ class "flex flex-col gap-y-2.5" ] [ viewDigest model digestFiltered ]
                 , div [ class "flex items-center justify-center" ]
-                    [ button [ class "cursor-pointer", onClick (ShowConfirm "Mark all links in this digest as seen?" (encodeKeyValue "markAsSeen" linkURLsAsString Nothing)) ] [ text "Mark as seen" ]
+                    [ button [ class "cursor-pointer", onClick (ShowConfirm "Mark all links in this digest as seen?" (encodeKeyValue "markAsSeen" (Encode.list Encode.string linkURLs) Nothing)) ] [ text "Mark as seen" ]
                     ]
                 ]
 
@@ -709,7 +706,7 @@ viewFeedsList model =
                                )
                         )
                     ]
-                    [ button [ onClick (ShowPrompt "Enter feed URL:" (encodeKeyValue "addFeed" "" <| Just "")), class "" ]
+                    [ button [ onClick (ShowPrompt "Enter feed URL:" (encodeKeyValue "addFeed" (Encode.string "") <| Just (Encode.string ""))), class "" ]
                         [ text "+ Add RSS feed" ]
                     , button [ onClick TriggerFileUpload, class "" ]
                         [ text "+ Import OPML" ]
@@ -760,7 +757,7 @@ viewFeedsList model =
                                         [ class "hidden cursor-pointer text-xs text-blue-600"
                                         , onClick
                                             (ShowPrompt "Change title to:"
-                                                (encodeKeyValue "editTitle" "" <| (Just <| Maybe.withDefault f.url f.title))
+                                                (encodeKeyValue "editTitle" (Encode.string "") <| (Just <| Encode.string <| Maybe.withDefault f.url f.title))
                                             )
                                         ]
                                         [ text "Edit name" ]
@@ -775,7 +772,7 @@ viewFeedsList model =
                                                         "hidden"
                                                    )
                                             )
-                                        , onClick <| ShowConfirm "Sure? This will delete the feed and the links from it. You can't undo it." (encodeKeyValue "deleteFeed" f.url Nothing)
+                                        , onClick <| ShowConfirm "Sure? This will delete the feed and the links from it. You can't undo it." (encodeKeyValue "deleteFeed" (Encode.string f.url) Nothing)
                                         ]
                                         [ text "Delete" ]
                                     ]
@@ -798,7 +795,7 @@ viewFeedsList model =
                             [ class "cursor-pointer text-blue-600 opacity-100"
                             , onClick <|
                                 ShowPrompt "Enter feed URL:"
-                                    (encodeKeyValue "addFeed" "" (Just "https://notes.druchan.com/feed.xml"))
+                                    (encodeKeyValue "addFeed" (Encode.string "") (Just <| Encode.string "https://notes.druchan.com/feed.xml"))
                             ]
                             [ text "click here" ]
                         , text " to add a sample feed real quick."
@@ -878,18 +875,18 @@ view model =
 -- HELPERS
 
 
-encodeKeyValue : String -> String -> Maybe String -> Encode.Value
+encodeKeyValue : String -> Encode.Value -> Maybe Encode.Value -> Encode.Value
 encodeKeyValue key value defaultValue =
     let
         base =
-            [ ( "key", Encode.string key ), ( "value", Encode.string value ) ]
+            [ ( "key", Encode.string key ), ( "value", value ) ]
     in
     case defaultValue of
         Nothing ->
             Encode.object base
 
         Just dv ->
-            Encode.object (( "defaultValue", Encode.string dv ) :: base)
+            Encode.object (( "defaultValue", dv ) :: base)
 
 
 unsetDetailsOpenToggle : Cmd Msg

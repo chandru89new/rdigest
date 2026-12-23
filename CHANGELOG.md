@@ -1,5 +1,9 @@
 # rdigest - Changelog
 
+## v0.7.1
+
+- Use Encode.Value instead of stringifying when crossing boundaries (ports)
+
 ## v0.7.0
 
 - Make markAsSeen take a list of links instead of the digest date to avoid marking newly-added links (not yet seen/read on the UI) as seen.
