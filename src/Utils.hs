@@ -9,51 +9,23 @@
 {-# HLINT ignore "Use lambda-case" #-}
 {-# HLINT ignore "Redundant bracket" #-}
 
+-- | Pure helpers: parsing feeds, dates, URLs and OPML. Nothing here has effects.
 module Utils where
 
 import Control.Applicative
-import Control.Exception
-import Control.Monad.Trans.Reader
 import qualified Data.ByteString.Char8 as BS
 import Data.ByteString.Lazy (ByteString)
 import qualified Data.Map as Map
 import Data.Maybe
-import Data.Pool (defaultPoolConfig, destroyAllResources, newPool)
 import Data.String (IsString (fromString))
 import Data.Text hiding (show)
 import Data.Text.Encoding
 import Data.Text.Encoding.Error (lenientDecode)
 import Data.Time
-import Database.SQLite.Simple
-import Network.HTTP.Simple hiding (Query)
-import Network.URI hiding (query)
-import System.Environment
+import Network.URI
 import Text.HTML.TagSoup
 import Text.XML
 import Types
-
-getDBFile :: String -> String
-getDBFile = (++ "/rdigest.db")
-
-fetchUrl :: String -> IO BS.ByteString
-fetchUrl url' = failWith FetchError $ do
-  req <- parseRequest url'
-  let withHeader = setRequestHeader ("User-Agent") ["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36"] req
-  httpBS withHeader >>= pure . getResponseBody
-
-failWith :: (String -> AppError) -> IO a -> IO a
-failWith mkError action = do
-  res <- try action
-  case res of
-    Left (e :: SomeException) -> (throw . mkError . show) e
-    Right v -> pure v
-
-failWith' :: (String -> AppError) -> IO a -> IO (Either AppError a)
-failWith' mkError action = do
-  res <- try action
-  pure $ case res of
-    Left (e :: SomeException) -> Left $ (mkError . show) e
-    Right v -> Right v
 
 extractTitleFromFeedUrl :: URL -> BS.ByteString -> String
 extractTitleFromFeedUrl url' contents =
@@ -84,40 +56,6 @@ trim = unpack . strip . pack
 
 takeBetween :: String -> String -> [Tag Text] -> [Tag Text]
 takeBetween start end tags = Prelude.takeWhile (~/= end) $ Prelude.dropWhile (~/= start) tags
-
-try' :: IO a -> IO (Either AppError a)
-try' = (try :: IO a -> IO (Either AppError a))
-
-query' :: (ToRow a, FromRow r) => Connection -> Query -> a -> IO [r]
-query' conn q = failWith DatabaseError . query conn q
-
-query_' :: (FromRow r) => Connection -> Query -> IO [r]
-query_' conn = failWith DatabaseError . query_ conn
-
-execute' :: (ToRow a) => Connection -> Query -> a -> IO ()
-execute' conn q = failWith DatabaseError . execute conn q
-
-executeMany' :: (ToRow a) => Connection -> Query -> [a] -> IO ()
-executeMany' conn q = failWith DatabaseError . executeMany conn q
-
-execute_' :: Connection -> Query -> IO ()
-execute_' conn = failWith DatabaseError . execute_ conn
-
-runAppM :: AppM a -> IO ()
-runAppM app = do
-  rdigestPath' <- lookupEnv "RDIGEST_FOLDER"
-  channelId <- lookupEnv "TG_CHANNEL_ID"
-  chatId <- lookupEnv "TG_CHAT_ID" -- backwards compatibility
-  chanId <- lookupEnv "TG_CHAN_ID" -- backwards compatibility
-  let _channelId = channelId <|> chatId <|> chanId
-  case rdigestPath' of
-    Nothing -> showAppError $ GeneralError "It looks like you have not set the RDIGEST_FOLDER env. `export RDIGEST_FOLDER=<full-path-where-rdigest-should-save-data>"
-    Just rdPath -> do
-      pool <- newPool (defaultPoolConfig (open (getDBFile rdPath)) close 60.0 10)
-      let config = Config{connPool = pool, template = "", rdigestPath = rdPath, indexTemplate = ""}
-      res <- try' $ runReaderT app config
-      destroyAllResources pool
-      either showAppError (const $ return ()) res
 
 extractFeedItems :: BS.ByteString -> Maybe [FeedItem]
 extractFeedItems c =
@@ -173,11 +111,6 @@ chunksOf n xs = Prelude.take n xs : Utils.chunksOf n (Prelude.drop n xs)
 toMicroseconds :: Int -> Int
 toMicroseconds x = x * 1000 * 1000
 
-justRunQuery :: Connection -> Query -> IO ()
-justRunQuery conn q = do
-  _ <- execute_' conn q
-  pure ()
-
 parseDate :: String -> Maybe Day
 parseDate datetime = fmap utctDay $ firstJust $ Prelude.map tryParse [fmt1, fmt2, fmt3, fmt4, fmt5, fmt6]
  where
@@ -218,32 +151,6 @@ extractRssLinkTag = Prelude.filter (\t -> isRssLink t || isAtomLink t)
   isAtomLink (TagOpen "link" attrs) = fromAttrib "type" (TagOpen "link" attrs) == "application/atom+xml"
   isAtomLink _ = False
 
-getFeedUrlFromWebsite :: String -> IO (Maybe String)
-getFeedUrlFromWebsite url' = do
-  putStrLn $ "Getting contents of: " <> url'
-  contents <- fetchUrl url' >>= pure . decodeUtf8
-  let tags = extractRssLinkTag $ parseTags contents
-  pure $ case tags of
-    tag : _ -> Just $ unpack $ fromAttrib "href" tag
-    _ -> Nothing
-
-getYtRssFeeds :: [String] -> IO [String]
-getYtRssFeeds urls = do
-  mapM getFeedUrlFromWebsite urls >>= pure . catMaybes
-
--- findValidFeedUrl :: String -> IO (Maybe String)
--- findValidFeedUrl url = do
---   let url' = dropTrailingSlash url
---   let b = url' <> "/feed.xml"
---   let c = url' <> "/atom.xml"
---   let d = url' <> "/feed"
---   let e = url' <> "/rss"
---   a <- getFeedUrlFromWebsite url'
---   pure Nothing
-
--- dropTrailingSlash :: String -> String
--- dropTrailingSlash str = if (Prelude.null str && (Prelude.last str == '/')) then Prelude.init str else str
-
 getTitleAndWebsiteLink :: URL -> BS.ByteString -> (String, String)
 getTitleAndWebsiteLink url' contents = do
   let title' = extractTitleFromFeedUrl url' contents
@@ -265,17 +172,12 @@ generatelOpmlFile urls =
   root = Element "opml" (Map.singleton "version" "2.0") [NodeElement $ Element "body" Map.empty items]
   items = Prelude.map (\(url', title') -> NodeElement $ Element "outline" (Map.fromList [("xmlUrl", fromString url'), ("title", fromString (fromMaybe "" title')), ("text", fromString (fromMaybe "" title'))]) []) urls
 
-
-now :: () -> IO String
-now () = do
-    t <- getZonedTime
-    pure $ (formatTime defaultTimeLocale "%H:%M:%S %p" t)
-
-showAppError :: AppError -> IO ()
-showAppError (FetchError msg) = putStrLn $ "Error fetching URL: " ++ msg
-showAppError (DatabaseError msg) = putStrLn $ "Database error: " ++ msg
-showAppError (FeedParseError msg) = putStrLn $ "Error parsing feed: " ++ msg
-showAppError (ArgError msg) = putStrLn $ "Argument error: " ++ msg
-showAppError (DigestError msg) = putStrLn $ "Digest error: " ++ msg
-showAppError (NotifyError msg) = putStrLn $ "Notification error: " ++ msg
-showAppError (GeneralError msg) = putStrLn $ "Error: " ++ msg
+renderAppError :: AppError -> String
+renderAppError err = case err of
+  FetchError msg -> "Error fetching URL: " ++ msg
+  DatabaseError msg -> "Database error: " ++ msg
+  FeedParseError msg -> "Error parsing feed: " ++ msg
+  ArgError msg -> "Argument error: " ++ msg
+  DigestError msg -> "Digest error: " ++ msg
+  NotifyError msg -> "Notification error: " ++ msg
+  GeneralError msg -> "Error: " ++ msg

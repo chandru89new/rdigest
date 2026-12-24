@@ -13,31 +13,35 @@
 module Types where
 
 import Control.DeepSeq (NFData (..))
-import Control.Exception
-import Control.Monad.Trans.Reader
+import Control.Exception (Exception)
 import Data.Aeson
-import Data.Pool
 import Data.Time
 import Database.SQLite.Simple
+import Network.HTTP.Types.Status (Status)
 
 type URL = String
 
 data Command
+  = ShowHelp
+  | ShowVersion
+  | InvalidCommand String
+  | StartServer Int
+  | Run DataCommand
+  deriving (Eq, Show)
+
+-- | Commands that work on the user's data, so they need RDIGEST_FOLDER.
+data DataCommand
   = Init
   | AddFeed URL
-  | ListFeeds
   | RemoveFeed URL
-  | ShowVersion
-  | ShowHelp
-  | StartServer (Maybe Int)
+  | ListFeeds
   | UpdateFeeds
-  | UpdateFeed String
-  | ShowDigest (Maybe Int)
-  | UpdateApp (Maybe String)
+  | UpdateFeed URL
+  | UpdateWebUrls
+  | ShowDigest Int
   | ExportOpml
-  | ImportOpml String
-  | InvalidCommand String
-  deriving (Eq)
+  | ImportOpml FilePath
+  deriving (Eq, Show)
 
 data AppError
   = FetchError String
@@ -47,10 +51,7 @@ data AppError
   | DigestError String
   | GeneralError String
   | NotifyError String
-  deriving (Show)
-
-data Config = Config
-  {connPool :: Pool Connection, template :: String, indexTemplate :: String, rdigestPath :: String}
+  deriving (Eq, Show)
 
 data FeedItem = FeedItem {title :: String, link :: Maybe String, updated :: Maybe Day} deriving (Eq, Show)
 
@@ -64,7 +65,8 @@ newtype FeedId = FeedId Int deriving (Show)
 instance FromJSON FeedId where
   parseJSON = withObject "FeedId" $ \v -> FeedId <$> v .: "id"
 
-type AppM a = ReaderT Config IO a
+-- | What happened when saving the posts of a feed.
+data SaveResult = SaveResult {added :: Int, failures :: [AppError]} deriving (Eq, Show)
 
 data FeedItemWithMeta = FeedItemWithMeta {feedItem :: FeedItem, feedTitle :: String, feedURL :: URL} deriving (Show)
 
@@ -150,7 +152,7 @@ data ListFeedsResponse = ListFeedsResponse
   , lfrUrl :: String
   , lfrWebUrl :: Maybe String
   }
-  deriving (Show)
+  deriving (Eq, Show)
 
 instance FromRow ListFeedsResponse where
   fromRow = ListFeedsResponse <$> field <*> field <*> field <*> field
@@ -168,7 +170,7 @@ data PageParams = PageParams
   { pageLimit :: Int
   , pageOffset :: Int
   }
-  deriving (Show)
+  deriving (Eq, Show)
 
 instance FromJSON PageParams where
   parseJSON = withObject "PageParams" $ \v ->
@@ -187,12 +189,20 @@ data FeedLinksResponse = FeedLinksResponse
   , fiUpdated :: String
   , fiSeen :: Int
   }
+  deriving (Eq, Show)
 
 instance FromRow FeedLinksResponse where
   fromRow = FeedLinksResponse <$> field <*> field <*> field <*> field
 
 instance ToJSON FeedLinksResponse where
   toJSON FeedLinksResponse{..} = object ["url" .= fiLink, "title" .= fiTitle, "updated" .= fiUpdated, "seen" .= if fiSeen == 1 then True else False]
+
+-- | A response from the RPC endpoint. No body is sent when it is 'Nothing'.
+data ApiResponse = ApiResponse
+  { respStatus :: Status
+  , respBody :: Maybe Value
+  }
+  deriving (Eq, Show)
 
 data ApiErrorObject = ApiErrorObject
   { errorType :: String
@@ -210,7 +220,7 @@ data Digest = Digest
   { digestDate :: Day
   , digestLinks :: [DigestLink]
   }
-  deriving (Show)
+  deriving (Eq, Show)
 
 data DigestLink = DigestLink
   { dlink :: String
@@ -220,7 +230,7 @@ data DigestLink = DigestLink
   , dfeedUrl :: String
   , dSeenStatus :: Int
   }
-  deriving (Show)
+  deriving (Eq, Show)
 
 instance ToJSON DigestLink where
   toJSON DigestLink{..} = object ["link" .= dlink, "title" .= dtitle, "feed_id" .= dfeedId, "feed_title" .= dfeedTitle, "feed_url" .= dfeedUrl, "seen" .= if dSeenStatus == 1 then True else False ]

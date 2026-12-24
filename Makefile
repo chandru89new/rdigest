@@ -1,4 +1,4 @@
-.PHONY: build
+.PHONY: build test
 
 build:
 	make build-ui && cabal build --disable-profiling --enable-split-sections && cabal install --overwrite-policy=always --disable-profiling --enable-split-sections --installdir=./release
@@ -24,3 +24,5 @@ build-dev:
 start:
 	./release/rdigest start
 
+test:
+	cabal test --test-show-details=direct

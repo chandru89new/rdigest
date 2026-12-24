@@ -67,6 +67,26 @@ Make sure you set up an `RDIGEST_FOLDER` environment variable before you use `rd
 
 ```
 
+## Development
+
+Code that has effects is written against the classes in `src/Effects.hs` (`App m => ... -> m a`), never against `IO`. It runs in one of two monads:
+
+- `AppM` in the real app (`src/AppM.hs`, and `src/DB.hs` for the SQL).
+- `TestM` in tests (`test/TestM.hs`), which is a pure state monad.
+
+| Where | What |
+|---|---|
+| `src/Effects.hs` | The primitive operations: storage, HTTP, console, files, time, concurrency |
+| `src/Feeds.hs`, `src/Commands.hs`, `src/Api.hs` | App logic, the command line, and the RPC endpoint |
+| `src/Utils.hs`, `src/Types.hs` | Pure functions and types |
+| `app/Main.hs`, `src/Server.hs` | Startup and the web server |
+
+To add an operation on the database, add a method to `MonadFeeds`, implement it in `DB.hs` and `TestM.hs`, and describe it in `storeSpec` in `test/Spec.hs`. Those tests run against both implementations.
+
+```sh
+> make test
+```
+
 ## Roadmap
 
 - [x] create pre-built binaries for Linux for release
