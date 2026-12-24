@@ -1,5 +1,9 @@
 # rdigest - Changelog
 
+## v0.7.2
+
+- Show time in auto-refresh complete log.
+
 ## v0.7.1
 
 - Use Encode.Value instead of stringifying when crossing boundaries (ports)

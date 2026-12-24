@@ -33,6 +33,7 @@ import Network.HTTP.Types.Status
 import Types
 import Utils
 import Web.Scotty (ActionM, captureParam, finish, get, json, jsonData, post, raw, regex, scotty, setHeader, status)
+import Data.Time (getZonedTime, formatTime, defaultTimeLocale)
 
 uiFiles :: [(FilePath, BS.ByteString)]
 uiFiles = $(embedDir "ui/public")
@@ -242,7 +243,9 @@ refreshFeedsOnSchedule pool = do
         putStrLn "Starting auto-refresh..."
         r <- try' (updateAllFeeds pool)
         case r of
-            Right _ -> putStrLn "Auto-refresh complete."
+            Right _ -> do
+                t <- now ()
+                putStrLn ("Auto-refresh complete at: " <> t)
             Left e -> showAppError e
     pure ()
 

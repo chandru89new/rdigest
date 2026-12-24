@@ -266,10 +266,10 @@ generatelOpmlFile urls =
   items = Prelude.map (\(url', title') -> NodeElement $ Element "outline" (Map.fromList [("xmlUrl", fromString url'), ("title", fromString (fromMaybe "" title')), ("text", fromString (fromMaybe "" title'))]) []) urls
 
 
-now :: IO String
-now = do
+now :: () -> IO String
+now () = do
     t <- getZonedTime
-    pure $ (formatTime defaultTimeLocale "%I:%M:%S %p" t)
+    pure $ (formatTime defaultTimeLocale "%H:%M:%S %p" t)
 
 showAppError :: AppError -> IO ()
 showAppError (FetchError msg) = putStrLn $ "Error fetching URL: " ++ msg
