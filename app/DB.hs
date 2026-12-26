@@ -155,14 +155,15 @@ processFeed connPool (feedId, url) mvar = do
     !unwrappedFeedItems <- evaluate (force (fromMaybe [] (extractFeedItems contents)))
     when (null unwrappedFeedItems) $ do
       putStrLn $ "I couldn't find anything on: " ++ url ++ "."
-    takeMVar mvar
-    res <- (try' $ doInserts conn unwrappedFeedItems)
-    putMVar mvar ()
-    when ((not . null) unwrappedFeedItems && isRight res) $ do
-      let (discovered, added) = fromRight (0, 0) res
-      putStrLn $ "Finished processing " ++ url ++ "."
-      putStrLn $ "Discovered: " ++ show discovered ++ " posts."
-      putStrLn $ "Added: " ++ show added ++ " posts (duplicates are ignored)."
+    when ((not . null) unwrappedFeedItems) $ do
+        takeMVar mvar
+        res <- (try' $ doInserts conn unwrappedFeedItems)
+        putMVar mvar ()
+        when (isRight res) $ do
+          let (discovered, added) = fromRight (0, 0) res
+          putStrLn $ "Finished processing " ++ url ++ "."
+          putStrLn $ "Discovered: " ++ show discovered ++ " posts."
+          putStrLn $ "Added: " ++ show added ++ " posts (duplicates are ignored)."
     putStrLn "-----"
  where
   doInserts :: Connection -> [FeedItem] -> IO (Int, Int)

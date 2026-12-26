@@ -1,5 +1,9 @@
 # rdigest - Changelog
 
+## v0.7.3
+
+- Move a conditional around to prevent writes to DB if no feed links in a feed.
+
 ## v0.7.2
 
 - Show time in auto-refresh complete log.
